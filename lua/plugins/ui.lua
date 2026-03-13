@@ -127,7 +127,7 @@ return {
     "folke/snacks.nvim",
     opts = {
       explorer = {
-        eanbled = false,
+        enabled = false,
       },
       picker = {
         previewers = {
