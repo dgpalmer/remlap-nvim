@@ -6,6 +6,19 @@ return {
       inlay_hints = { enabled = false },
       ---@type lspconfig.options
       servers = {
+        ["*"] = {
+          keys = {
+            {
+              "gd",
+              function()
+                -- DO NOT REUSE WINDOW
+                require("telescope.builtin").lsp_definitions({ reuse_win = false })
+              end,
+              desc = "Goto Definition",
+              has = "definition",
+            },
+          },
+        },
         cssls = {
           settings = {
             css = {
@@ -105,17 +118,29 @@ return {
       },
       setup = {
         eslint = function()
-          require("lazyvim.util").lsp.on_attach(function(client)
-            if client.name == "eslint" then
-              client.server_capabilities.documentFormattingProvider = true
-              vim.api.nvim_create_autocmd("BufWritePre", {
-                callback = function()
-                  vim.lsp.buf.format()
-                end,
-              })
-            elseif client.name == "tsserver" then
-              client.server_capabilities.documentFormattingProvider = false
-            end
+          Snacks.util.lsp.on({ name = "eslint" }, function(buffer, client)
+            client.server_capabilities.documentFormattingProvider = true
+            local group = vim.api.nvim_create_augroup("eslint_format_on_save", { clear = false })
+            vim.api.nvim_clear_autocmds({ group = group, buffer = buffer })
+            vim.api.nvim_create_autocmd("BufWritePre", {
+              group = group,
+              buffer = buffer,
+              callback = function()
+                vim.lsp.buf.format({
+                  bufnr = buffer,
+                  filter = function(c)
+                    return c.name == "eslint"
+                  end,
+                })
+              end,
+            })
+          end)
+
+          Snacks.util.lsp.on({ name = "tsserver" }, function(_, client)
+            client.server_capabilities.documentFormattingProvider = false
+          end)
+          Snacks.util.lsp.on({ name = "ts_ls" }, function(_, client)
+            client.server_capabilities.documentFormattingProvider = false
           end)
         end,
       },
@@ -123,25 +148,52 @@ return {
   },
   {
     "neovim/nvim-lspconfig",
-    opts = function()
-      local keys = require("lazyvim.plugins.lsp.keymaps").get()
-      vim.list_extend(keys, {
-        {
-          "gd",
-          function()
-            -- DO NOT RESUSE WINDOW
-            require("telescope.builtin").lsp_definitions({ reuse_win = false })
+    opts = {
+      -- make sure mason installs the server
+      servers = {
+        yamlls = {
+          -- Have to add this for yamlls to understand that we support line folding
+          capabilities = {
+            textDocument = {
+              foldingRange = {
+                dynamicRegistration = false,
+                lineFoldingOnly = true,
+              },
+            },
+          },
+          -- lazy-load schemastore when needed
+          before_init = function(_, new_config)
+            new_config.settings.yaml.schemas = vim.tbl_deep_extend(
+              "force",
+              new_config.settings.yaml.schemas or {},
+              require("schemastore").yaml.schemas()
+            )
           end,
-          desc = "Goto Definition",
-          has = "definition",
+          settings = {
+            redhat = { telemetry = { enabled = false } },
+            yaml = {
+              keyOrdering = false,
+              format = {
+                enable = true,
+              },
+              validate = true,
+              schemaStore = {
+                -- Must disable built-in schemaStore support to use
+                -- schemas from SchemaStore.nvim plugin
+                enable = false,
+                -- Avoid TypeError: Cannot read properties of undefined (reading 'length')
+                url = "",
+              },
+            },
+          },
         },
-      })
-    end,
+      },
+    },
   },
   {
     "stevearc/conform.nvim",
     event = "BufWritePre",
-    cmd = { "ConformInfo", "ConformFOrmat" },
+    cmd = { "ConformInfo", "ConformFormat" },
     opts = {
       default_format_opts = {
         timeout_ms = 3000,
@@ -154,12 +206,16 @@ return {
         ["javascriptreact"] = { "eslint", "biome", stop_after_first = true },
         ["typescript"] = { "eslint", "biome", stop_after_first = true },
         ["typescriptreact"] = { "eslint", "biome", stop_after_first = true },
+        ["yaml"] = { "yamlfmt" },
       },
       formatters = {
         biome = {
           condition = function(_, ctx)
             return vim.fs.find({ "biome.json" }, { path = ctx.filename, upward = true })[1]
           end,
+        },
+        yamlfmt = {
+          -- Yamlfmt also looks for a configuration file like .yamlfmt
         },
       },
     },

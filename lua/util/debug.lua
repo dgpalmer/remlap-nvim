@@ -1,6 +1,7 @@
 -- selene: allow(global_usage)
 
 local M = {}
+local uv = vim.uv or vim.loop
 
 function M.get_loc()
   local me = debug.getinfo(1, "S")
@@ -12,7 +13,7 @@ function M.get_loc()
   end
   info = info or me
   local source = info.source:sub(2)
-  source = vim.loop.fs_realpath(source) or source
+  source = uv.fs_realpath(source) or source
   return source .. ":" .. info.linedefined
 end
 

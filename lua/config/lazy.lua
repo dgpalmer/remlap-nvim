@@ -26,7 +26,7 @@ function M.load(opts)
     defaults = { lazy = true },
     install = { colorscheme = { "tokyonight" } },
     checker = {
-      eanbled = true,
+      enabled = true,
       notify = false,
     },
     diff = {
